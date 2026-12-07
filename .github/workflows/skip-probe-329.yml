@@ -1,0 +1,56 @@
+# TEMPORARY PROBE for #329 (will remove): verifies the release skip gate added
+# to docker-publish.yml. Mirrors the new steps verbatim, with stub steps in
+# place of QEMU/Buildx/build (the fork has no Docker Hub secrets and must not
+# push to adlerqa/wardeniq). Two probe releases:
+#   v0.3.0 -> image exists on Docker Hub, expect skip=true, stubs skipped
+#   v9.9.9 -> image does not exist, expect skip=false, stubs run
+name: skip-probe-329
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: docker-publish-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Check if image already published
+        id: published
+        if: github.event_name == 'release'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if docker buildx imagetools inspect "adlerqa/wardeniq:${version}" > /dev/null 2>&1; then
+            echo "Image adlerqa/wardeniq:${version} already exists, skipping build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Image adlerqa/wardeniq:${version} not found, building."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stub QEMU
+        if: steps.published.outputs.skip != 'true'
+        run: echo "would set up QEMU"
+
+      - name: Stub Buildx
+        if: steps.published.outputs.skip != 'true'
+        run: echo "would set up Buildx"
+
+      - name: Stub Determine tags
+        id: meta
+        if: steps.published.outputs.skip != 'true'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "tags=adlerqa/wardeniq:${version},adlerqa/wardeniq:latest" >> "$GITHUB_OUTPUT"
+          echo "would build tags: adlerqa/wardeniq:${version},adlerqa/wardeniq:latest"
+
+      - name: Stub Build and push
+        if: steps.published.outputs.skip != 'true'
+        run: echo "would build and push ${{ steps.meta.outputs.tags }}"
+
+      - name: Report outcome
+        if: always()
+        run: |
+          echo "probe outcome: skip=${{ steps.published.outputs.skip }}"
